@@ -25,8 +25,9 @@ def create_column(board_id):
 @jwt_required()
 def reorder_column(board_id):
     payload = ColumnReorderSchema().load(request.get_json(silent=True) or {})
-    column, rebalanced = service.reorder_column(get_jwt_identity(), board_id, payload)
+    column, order, rebalanced = service.reorder_column(get_jwt_identity(), board_id, payload)
     data = ColumnSchema().dump(column)
+    data["order"] = order  # the caller's own order, not the board default
     data["rebalanced"] = rebalanced
     return success_response(data)
 

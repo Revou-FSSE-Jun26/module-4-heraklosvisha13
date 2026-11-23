@@ -2,6 +2,8 @@
 // Keys are snake_case because apiClient returns `data` unchanged (D-02).
 
 export type Role = "member" | "admin";
+export type Priority = "low" | "medium" | "high" | "urgent";
+export type ReviewStatus = "none" | "in_review" | "approved" | "changes_requested";
 
 export interface ApiResponse<T> {
   data: T;
@@ -56,6 +58,12 @@ export interface Card {
   due_date: string | null;
   order: number;
   completed_at: string | null;
+  priority: Priority;
+  review_status: ReviewStatus;
+  review_note: string | null;
+  is_overdue: boolean;
+  /** Not returned by the API today; badges render only when present. */
+  comment_count?: number;
   created_at: string;
   updated_at: string;
 }
@@ -72,7 +80,13 @@ export interface Comment {
 
 export interface Notification {
   id: string;
-  type: "card_assigned" | "comment_added" | "board_member_added";
+  type:
+    | "card_assigned"
+    | "comment_added"
+    | "board_member_added"
+    | "review_requested"
+    | "review_approved"
+    | "review_changes_requested";
   message: string;
   board_id: string;
   card_id: string | null;
@@ -118,4 +132,14 @@ export interface TaskList {
   total: number;
   completed: number;
   open: number;
+}
+
+export interface CardActivityLog {
+  id: string;
+  card_id: string;
+  actor_id: string;
+  actor_name: string | null;
+  action: string;
+  detail: string;
+  created_at: string;
 }

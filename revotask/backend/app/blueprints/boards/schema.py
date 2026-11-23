@@ -22,6 +22,28 @@ class BoardUpdateSchema(BoardCreateSchema):
     """Loaded with partial=True; the service rejects an empty body."""
 
 
+class AddMemberSchema(StrictSchema):
+    email = fields.String(required=True, validate=validate.Length(min=1, max=255))
+    role = fields.String(load_default="member", validate=validate.OneOf(["member", "admin"]))
+
+    @pre_load
+    def normalize(self, data, **kwargs):
+        if isinstance(data, dict) and isinstance(data.get("email"), str):
+            data = {**data, "email": data["email"].strip().lower()}
+        return data
+
+
+class UpdateMemberSchema(StrictSchema):
+    role = fields.String(required=True, validate=validate.OneOf(["member", "admin"]))
+
+
+class BoardMemberSchema(Schema):
+    user_id = fields.String()
+    name = fields.String()
+    email = fields.String()
+    role = fields.String()
+
+
 class BoardSummarySchema(Schema):
     id = fields.String()
     name = fields.String()
@@ -34,7 +56,7 @@ class BoardColumnSchema(Schema):
     id = fields.String()
     board_id = fields.String()
     name = fields.String()
-    order = fields.Float()
+    order = fields.Function(lambda c: getattr(c, "effective_order", c.order))
     created_at = fields.DateTime(format="iso")
     updated_at = fields.DateTime(format="iso")
     cards = fields.List(fields.Nested(CardSchema))

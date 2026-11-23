@@ -49,7 +49,7 @@ Assumptions recorded here because `design.md` is silent (confirm or edit):
   Maps: every protected route (401), all routes (error envelope).
 - [ ] **BF-15 Shared helpers.** `app/common/schema.py` (`uuid_str()`, `order_field()`, `StrictSchema` with `unknown = RAISE`, error-message formatter, D-05) and `app/common/queries.py` (`get_active_or_404`).
   Maps: cross-cutting, all schemas and service lookups.
-- [ ] **BF-16 App factory and health route.** `app/__init__.py` `create_app()`: config, extensions, CORS limited to `FRONTEND_URL`, register 8 blueprints under `/api`, error handlers, `GET /api/health`. `wsgi.py` exposes `app`.
+- [ ] **BF-16 App factory and health route.** `app/__init__.py` `create_app()`: config, extensions, CORS limited to `CORS_ORIGINS` (comma-separated, `supports_credentials=True`), register 8 blueprints under `/api`, error handlers, `GET /api/health`. `run.py` exposes `app`.
   Maps: `GET /api/health`.
 - [ ] **BF-17 Flask-Migrate init and first revision.** `flask db init`, `flask db migrate -m "initial schema"`, review the generated file (indexes, unique constraints, FKs), `flask db upgrade` on a local PostgreSQL.
   Maps: cross-cutting, all routes (schema exists).
@@ -324,9 +324,9 @@ Rules: no `page.waitForTimeout()`. Wait on locators or `page.waitForResponse`. U
 
 - [ ] **DP-01 Backend production config.** Confirm `wsgi.py`, `gunicorn wsgi:app --bind 0.0.0.0:$PORT`, and that `requirements.txt` includes `gunicorn` and `psycopg2-binary`.
   Maps: `GET /api/health` (liveness) and all backend routes.
-- [ ] **DP-02 `railway.json`.** Set the start command and pre-deploy `flask db upgrade`. Check the exact keys against current Railway docs first (open item 3).
+- [ ] **DP-02 `backend/Procfile`.** `web: FLASK_APP=run.py flask db upgrade && gunicorn run:app --bind 0.0.0.0:${PORT:-8000}` runs migrations and starts the API.
   Maps: cross-cutting (migrations for every route).
-- [ ] **DP-03 Railway service.** Create the project, add PostgreSQL, set `DATABASE_URL`, `JWT_SECRET_KEY` (random, not committed), `JWT_ACCESS_TOKEN_EXPIRES`, `FRONTEND_URL` (Vercel origin, set after DP-05). Deploy `backend/`.
+- [ ] **DP-03 Railway service.** Create the project, add PostgreSQL, set `DATABASE_URL`, `JWT_SECRET_KEY` (random, not committed), `JWT_ACCESS_TOKEN_EXPIRES`, `CORS_ORIGINS` (Vercel origin, set after DP-05). Deploy `backend/`.
   Maps: `GET /api/health`, `POST /api/auth/register`.
 - [ ] **DP-04 Backend smoke test.** `curl /api/health`, register, login, create board against the Railway URL; confirm CORS allows only the Vercel origin.
   Maps: `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/boards`.

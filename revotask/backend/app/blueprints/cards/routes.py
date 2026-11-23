@@ -4,10 +4,13 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from app.blueprints.cards import service
 from app.blueprints.cards.schema import (
     CardCreateSchema,
+    CardActivityLogSchema,
     CardDetailSchema,
     CardPositionSchema,
     CardSchema,
     CardUpdateSchema,
+    ReviewDecisionSchema,
+    ReviewSubmitSchema,
     TaskListSchema,
 )
 from app.utils.errors import ApiError
@@ -70,3 +73,26 @@ def move_card(card_id):
 def delete_card(card_id):
     deleted_id = service.delete_card(get_jwt_identity(), card_id)
     return success_response({"id": deleted_id})
+
+
+@cards_bp.get("/api/cards/<card_id>/activities")
+@jwt_required()
+def list_activities(card_id):
+    activities = service.list_activities(get_jwt_identity(), card_id)
+    return success_response(CardActivityLogSchema(many=True).dump(activities))
+
+
+@cards_bp.post("/api/cards/<card_id>/submit-review")
+@jwt_required()
+def submit_review(card_id):
+    payload = ReviewSubmitSchema().load(request.get_json(silent=True) or {})
+    card = service.submit_review(get_jwt_identity(), card_id, payload)
+    return success_response(CardSchema().dump(card))
+
+
+@cards_bp.post("/api/cards/<card_id>/review")
+@jwt_required()
+def review_card(card_id):
+    payload = ReviewDecisionSchema().load(request.get_json(silent=True) or {})
+    card = service.review_card(get_jwt_identity(), card_id, payload)
+    return success_response(CardSchema().dump(card))

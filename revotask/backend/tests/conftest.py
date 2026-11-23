@@ -42,7 +42,7 @@ def _test_config() -> dict:
         "TESTING": True,
         "SQLALCHEMY_DATABASE_URI": url,
         "JWT_SECRET_KEY": "test-secret-key-that-is-long-enough-for-hs256",
-        "FRONTEND_URL": "http://localhost:3000",
+        "CORS_ORIGINS": ["http://localhost:3000"],
     }
     if url.startswith("sqlite"):
         # One shared connection so the in-memory database is visible to every session.

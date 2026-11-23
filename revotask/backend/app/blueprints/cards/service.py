@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models.board import Board
 from app.models.board_member import BoardMember
 from app.models.card import Card
+from app.models.card_activity import CardActivity
 from app.models.column import Column
 from app.models.comment import Comment
 from app.models.mixins import utcnow
@@ -38,6 +39,24 @@ def _validate_assignee(board_id: str, assignee_id: str | None) -> None:
         raise ApiError("Assignee must be a member of this board", 400)
 
 
+def _log(card: Card, actor_id: str, action: str, detail: str) -> None:
+    db.session.add(CardActivity(card_id=card.id, actor_id=actor_id, action=action, detail=detail))
+
+
+def _find_column(board_id: str, *names: str) -> Column | None:
+    """First active column whose name matches one of `names`, case-insensitively, in that order."""
+    columns = Column.active().filter_by(board_id=board_id).order_by(Column.order).all()
+    for name in names:
+        for column in columns:
+            if column.name.strip().lower() == name:
+                return column
+    return None
+
+
+def _is_done(column: Column) -> bool:
+    return column.name.strip().lower() == "done"
+
+
 def _notify_assigned(actor_id: str, card: Card, board_id: str) -> None:
     actor = User.active().filter_by(id=actor_id).first()
     notification_service.notify_card_assigned(actor, card, board_id)
@@ -54,6 +73,7 @@ def create_card(user_id: str, column_id: str, payload: dict) -> Card:
         description=payload.get("description"),
         assignee_id=assignee_id,
         due_date=payload.get("due_date"),
+        priority=payload.get("priority", "medium"),
         created_by_id=user_id,
         order=next_order(Card, Card.column_id == column.id),
     )
@@ -61,6 +81,7 @@ def create_card(user_id: str, column_id: str, payload: dict) -> Card:
         card.completed_at = utcnow()  # D-09
     db.session.add(card)
     db.session.flush()
+    _log(card, user_id, "created", f'created card in "{column.name}"')
     _notify_assigned(user_id, card, column.board_id)
     db.session.commit()
     return card
@@ -189,16 +210,30 @@ def get_card_detail(user_id: str, card_id: str) -> Card:
 
 def update_card(user_id: str, card_id: str, payload: dict) -> Card:
     card = _load_card(user_id, card_id)
+    board_id = card.column.board_id
+    membership = board_service.require_member(user_id, board_id)
+    if membership.role != "admin":
+        raise ApiError("Only board admins can edit card details", 403)
     if not payload:
         raise ApiError("No fields to update", 400)
-    board_id = card.column.board_id
     if "assignee_id" in payload:
         _validate_assignee(board_id, payload["assignee_id"])
     previous_assignee = card.assignee_id
-    for key in ("title", "description", "due_date", "assignee_id"):
+    previous_assignee_name = card.assignee.name if card.assignee else "nobody"
+    previous = {"priority": card.priority, "due_date": card.due_date}
+    for key in ("title", "description", "due_date", "assignee_id", "priority"):
         if key in payload:
             setattr(card, key, payload[key])
+    if card.priority != previous["priority"]:
+        _log(card, user_id, "priority_changed", f"changed priority from {previous['priority']} to {card.priority}")
+    if card.due_date != previous["due_date"]:
+        new_due = card.due_date.date().isoformat() if card.due_date else "none"
+        _log(card, user_id, "due_date_changed", f"changed due date to {new_due}")
     if card.assignee_id != previous_assignee:
+        db.session.flush()
+        db.session.refresh(card)
+        new_name = card.assignee.name if card.assignee else "nobody"
+        _log(card, user_id, "assignee_changed", f"changed assignee from {previous_assignee_name} to {new_name}")
         _notify_assigned(user_id, card, board_id)
     db.session.commit()
     return card
@@ -206,6 +241,9 @@ def update_card(user_id: str, card_id: str, payload: dict) -> Card:
 
 def delete_card(user_id: str, card_id: str) -> str:
     card = _load_card(user_id, card_id)
+    membership = board_service.require_member(user_id, card.column.board_id)
+    if membership.role != "admin":
+        raise ApiError("Only board admins can delete cards", 403)
     card.soft_delete()
     db.session.commit()
     return card.id
@@ -214,14 +252,26 @@ def delete_card(user_id: str, card_id: str) -> str:
 def move_card(user_id: str, card_id: str, payload: dict) -> tuple[Card, list[dict]]:
     card = _load_card(user_id, card_id)
     source_board_id = card.column.board_id
+    membership = board_service.require_member(user_id, source_board_id)
+    if membership.role != "admin" and str(card.assignee_id) != str(user_id):
+        raise ApiError("Board members can only move cards assigned to themselves", 403)
     target = get_active_or_404(Column, payload["column_id"], "Column")
     if target.board_id != source_board_id:
         raise ApiError("Cannot move a card to another board", 400)
+    if (
+        membership.role != "admin"
+        and card.column_id != target.id
+        and _is_done(target)
+        and card.review_status != "approved"
+    ):
+        raise ApiError("Tasks must be approved by a board admin before moving to Done", 403)
     try:
         column_changed = card.column_id != target.id
+        source_name = card.column.name
         card.column_id = target.id
         card.order = payload["order"]
         if column_changed:
+            _log(card, user_id, "moved", f'moved from "{source_name}" to "{target.name}"')
             if target.id == _last_column_id(source_board_id):
                 if card.completed_at is None:
                     card.completed_at = utcnow()
@@ -236,3 +286,98 @@ def move_card(user_id: str, card_id: str, payload: dict) -> tuple[Card, list[dic
         db.session.rollback()
         raise
     return card, rebalanced
+
+
+def list_activities(user_id: str, card_id: str) -> list[CardActivity]:
+    card = _load_card(user_id, card_id)
+    return (
+        CardActivity.active()
+        .filter_by(card_id=card.id)
+        .order_by(CardActivity.created_at, CardActivity.id)
+        .all()
+    )
+
+
+def _board_admin_ids(board_id: str) -> list[str]:
+    rows = (
+        BoardMember.active().filter_by(board_id=board_id, role="admin").all()
+    )
+    return [m.user_id for m in rows]
+
+
+def _move_to_end(card: Card, target: Column, actor_id: str, board_id: str) -> None:
+    """Place the card last in `target` (FLOAT order), keeping the completed_at rule."""
+    if card.column_id == target.id:
+        return
+    source_name = card.column.name
+    card.order = next_order(Card, Card.column_id == target.id)
+    card.column_id = target.id
+    db.session.flush()
+    db.session.refresh(card)
+    if target.id == _last_column_id(board_id) or _is_done(target):
+        if card.completed_at is None:
+            card.completed_at = utcnow()
+    else:
+        card.completed_at = None
+    _log(card, actor_id, "moved", f'moved from "{source_name}" to "{target.name}"')
+
+
+def submit_review(user_id: str, card_id: str, payload: dict) -> Card:
+    card = _load_card(user_id, card_id)
+    board_id = card.column.board_id
+    membership = board_service.require_member(user_id, board_id)
+    if membership.role != "admin" and str(card.assignee_id) != str(user_id):
+        raise ApiError("Only the assignee or a board admin can submit a card for review", 403)
+    if card.review_status not in ("none", "changes_requested"):
+        raise ApiError("This card is already in review or approved", 400)
+    note = (payload.get("note") or "").strip()
+    card.review_status = "in_review"
+    card.review_note = note or None
+    _log(card, user_id, "submitted_for_review", f"submitted for review: {note}" if note else "submitted for review")
+    actor = User.active().filter_by(id=user_id).first()
+    name = actor.name if actor else "Someone"
+    for admin_id in _board_admin_ids(board_id):
+        notification_service.notify(
+            admin_id, user_id, board_id, card.id, "review_requested",
+            f'{name} submitted "{card.title}" for review',
+        )
+    db.session.commit()
+    return card
+
+
+def review_card(user_id: str, card_id: str, payload: dict) -> Card:
+    card = _load_card(user_id, card_id)
+    board_id = card.column.board_id
+    board_service.require_member(user_id, board_id, admin=True)
+    actor = User.active().filter_by(id=user_id).first()
+    name = actor.name if actor else "An admin"
+    if payload["decision"] == "approve":
+        card.review_status = "approved"
+        card.review_note = (payload.get("feedback") or "").strip() or None
+        done = _find_column(board_id, "done")
+        if done is not None:
+            _move_to_end(card, done, user_id, board_id)
+        if card.completed_at is None:
+            card.completed_at = utcnow()
+        _log(card, user_id, "approved", "approved task and marked Done")
+        notification_service.notify(
+            card.assignee_id, user_id, board_id, card.id, "review_approved",
+            f'{name} approved "{card.title}"',
+        )
+    else:
+        feedback = (payload.get("feedback") or "").strip()
+        if not feedback:
+            raise ApiError("Feedback is required when requesting changes", 400)
+        card.review_status = "changes_requested"
+        card.review_note = feedback
+        back = _find_column(board_id, "in progress", "to do")
+        if back is not None:
+            _move_to_end(card, back, user_id, board_id)
+        card.completed_at = None
+        _log(card, user_id, "changes_requested", f"requested changes: {feedback}")
+        notification_service.notify(
+            card.assignee_id, user_id, board_id, card.id, "review_changes_requested",
+            f'{name} requested changes on "{card.title}"',
+        )
+    db.session.commit()
+    return card

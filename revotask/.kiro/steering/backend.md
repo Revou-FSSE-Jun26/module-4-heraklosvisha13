@@ -174,14 +174,15 @@ def search_cards(board_id: str, q: str) -> list[Card]:
 ## 6. CORS and Configuration
 
 **Rule**
-Configure `Flask-CORS` with the single origin in the `FRONTEND_URL` environment variable. Read `DATABASE_URL`, `JWT_SECRET_KEY`, and `FRONTEND_URL` from the environment. Never hard-code secrets.
+Configure `Flask-CORS` with the origins in the comma-separated `CORS_ORIGINS` environment variable (default `http://localhost:3000`) and `supports_credentials=True`. Read `DATABASE_URL`, `JWT_SECRET_KEY`, and `CORS_ORIGINS` from the environment. Normalize `postgres://` in `DATABASE_URL` to `postgresql://`. Never hard-code secrets.
 
 **Rationale**
-The Vercel frontend and Railway backend are on different origins, so browsers block requests unless CORS is set. Restricting to one origin limits exposure.
+The Vercel frontend and Railway backend are on different origins, so browsers block requests unless CORS is set. Listing only the known frontend origins limits exposure.
 
 **Example**
 ```python
 # app/__init__.py
-CORS(app, resources={r"/api/*": {"origins": os.environ["FRONTEND_URL"]}})
+origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+CORS(app, resources={r"/api/*": {"origins": origins}}, supports_credentials=True)
 app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
 ```

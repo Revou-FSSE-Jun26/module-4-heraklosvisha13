@@ -1,8 +1,8 @@
 "use client";
 import { useCallback } from "react";
-import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/errors";
+import { notify } from "@/lib/toast";
 
 /** Single place that turns a thrown error into a toast (and handles 401). */
 export function useErrorHandler() {
@@ -12,9 +12,9 @@ export function useErrorHandler() {
       if (err instanceof ApiError) {
         // logout() clears the session and redirects to /login.
         if (err.status === 401) logout();
-        toast.error(err.message);
+        notify.error(err.message);
       } else {
-        toast.error("Something went wrong");
+        notify.error("Something went wrong");
       }
     },
     [logout],

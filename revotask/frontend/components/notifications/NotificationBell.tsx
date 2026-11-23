@@ -6,6 +6,7 @@ import { BaseBadge } from "@/components/shared/BaseBadge";
 import { BaseButton } from "@/components/shared/BaseButton";
 import { useNotifications } from "@/hooks/useNotifications";
 import type { Notification } from "@/types";
+import { Bell } from "lucide-react";
 
 export function NotificationBell() {
   const router = useRouter();
@@ -21,38 +22,38 @@ export function NotificationBell() {
   return (
     <div className="relative">
       <BaseButton
-        variant="secondary"
+        variant="ghost"
         aria-label={`Notifications, ${unread} unread`}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
       >
-        <span aria-hidden="true">🔔</span>
+        <Bell className="h-5 w-5 shrink-0" strokeWidth={1.75} />
         {unread > 0 && <BaseBadge tone="danger">{unread > 99 ? "99+" : unread}</BaseBadge>}
       </BaseButton>
 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg bg-white shadow-lg ring-1 ring-black/10"
+          className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200/80 bg-white shadow-lg"
         >
           {items.length === 0 ? (
-            <p className="p-4 text-sm text-gray-500">No notifications</p>
+            <p className="p-4 text-sm text-slate-500">No notifications</p>
           ) : (
-            <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto">
+            <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
               {items.map((n) => (
                 <li key={n.id} role="none">
                   <BaseButton
-                    variant="secondary"
+                    variant="ghost"
                     role="menuitem"
                     onClick={() => openNotification(n)}
-                    className={`w-full justify-start rounded-none text-left ring-0 ${
-                      n.read_at ? "font-normal text-gray-500" : "bg-blue-50 font-semibold"
+                    className={`w-full h-auto justify-start rounded-none py-2.5 text-left ${
+                      n.read_at ? "font-normal text-slate-500" : "bg-indigo-50 font-semibold"
                     }`}
                   >
                     <span className="flex-1">
                       <span className="block">{n.message}</span>
-                      <span className="block text-xs font-normal text-gray-500">
+                      <span className="block text-xs font-normal text-slate-500">
                         {new Date(n.created_at).toLocaleString()}
                       </span>
                     </span>

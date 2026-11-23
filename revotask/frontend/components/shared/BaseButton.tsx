@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "destructive";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
 export interface BaseButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -8,10 +8,10 @@ export interface BaseButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-blue-600",
-  secondary:
-    "bg-white text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus-visible:outline-gray-500",
-  destructive: "bg-red-600 text-white hover:bg-red-700 focus-visible:outline-red-600",
+  primary: "bg-slate-900 text-white shadow-xs hover:bg-slate-800",
+  secondary: "border border-slate-200 bg-white text-slate-700 shadow-xs hover:border-slate-300 hover:bg-slate-50",
+  ghost: "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+  destructive: "bg-rose-600 text-white shadow-xs hover:bg-rose-700",
 };
 
 export function BaseButton({
@@ -29,7 +29,7 @@ export function BaseButton({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex h-10 min-h-[38px] min-w-[38px] items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:py-2 ${VARIANTS[variant]} ${className}`}
     >
       {loading && (
         <span

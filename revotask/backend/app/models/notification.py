@@ -1,7 +1,14 @@
 from app.extensions import db
 from app.models.mixins import AuditMixin, new_uuid
 
-NOTIFICATION_TYPES = ("card_assigned", "comment_added", "board_member_added")
+NOTIFICATION_TYPES = (
+    "card_assigned",
+    "comment_added",
+    "board_member_added",
+    "review_requested",
+    "review_approved",
+    "review_changes_requested",
+)
 
 
 class Notification(AuditMixin, db.Model):
@@ -20,7 +27,8 @@ class Notification(AuditMixin, db.Model):
 
     __table_args__ = (
         db.CheckConstraint(
-            "type IN ('card_assigned', 'comment_added', 'board_member_added')",
+            "type IN ('card_assigned', 'comment_added', 'board_member_added', "
+            "'review_requested', 'review_approved', 'review_changes_requested')",
             name="ck_notifications_type",
         ),
     )

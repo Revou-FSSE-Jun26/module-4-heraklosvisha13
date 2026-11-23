@@ -142,7 +142,9 @@ class TestPosition:
         assert res.status_code == 200
         assert res.get_json()["data"]["column_id"] == columns[1].id
 
-    def test_member_can_move(self, client, columns, card, bob_h):
+    def test_member_can_move_own_assigned_card(self, client, db, columns, card, bob, bob_h):
+        card.assignee_id = bob.id
+        db.session.commit()
         res = client.patch(self.url(card), json={"column_id": columns[1].id, "order": 10.0}, headers=bob_h)
         assert res.status_code == 200
 

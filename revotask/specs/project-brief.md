@@ -157,8 +157,12 @@ The project must use the following technology stack:
   - `403 Forbidden`: Authenticated user does not have permission to perform the requested operation.
   - `404 Not Found`: Requested resource does not exist.
 
+- Passwords are stored only as salted hashes (werkzeug scrypt/pbkdf2 or bcrypt), never in plain text or logs.
+- JWT access tokens expire after a configurable lifetime (default 60 minutes). Expired tokens return `401`.
+
 ### 5.2 Performance and Responsiveness
 
+- API response latency must stay below 300 ms (p95) for standard CRUD endpoints under normal load.
 - Use floating-point ordering strategies to minimize unnecessary database updates when moving cards or reordering columns.
 - Implement a 300ms debounce mechanism for card search to reduce unnecessary API requests.
 - Use Optimistic UI updates for a responsive drag-and-drop experience.

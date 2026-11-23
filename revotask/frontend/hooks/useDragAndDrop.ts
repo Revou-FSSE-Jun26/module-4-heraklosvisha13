@@ -65,8 +65,10 @@ function insertionIndex(container: HTMLElement, draggedId: string, clientY: numb
 export function useDragAndDrop(
   columns: ColumnWithCards[],
   setColumns: (next: ColumnWithCards[]) => void,
+  isAdmin: boolean,
 ) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const currentUserId = user?.id;
   const handleError = useErrorHandler();
   const columnsRef = useRef(columns); // latest state, avoids stale closures
   useEffect(() => {
@@ -100,10 +102,17 @@ export function useDragAndDrop(
   );
 
   const getCardProps = useCallback(
-    (card: Card) => ({
-      draggable: true as const,
+    (card: Card) => {
+      // Admins move any card. Members only move cards assigned to themselves.
+      const canDrag = isAdmin || (Boolean(card.assignee_id) && card.assignee_id === currentUserId);
+      return {
+      draggable: canDrag,
       [CARD_ATTR]: card.id,
       onDragStart: (e: DragEvent<HTMLElement>) => {
+        if (!canDrag) {
+          e.preventDefault();
+          return;
+        }
         e.dataTransfer.setData("text/plain", card.id);
         e.dataTransfer.effectAllowed = "move";
         setDraggingId(card.id);
@@ -112,8 +121,9 @@ export function useDragAndDrop(
         setDraggingId(null);
         setOverColumnId(null);
       },
-    }),
-    [],
+    };
+    },
+    [isAdmin, currentUserId],
   );
 
   const getColumnProps = useCallback(

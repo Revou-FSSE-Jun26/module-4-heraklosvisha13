@@ -1,26 +1,31 @@
 "use client";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BoardAnalyticsPanel } from "@/components/boards/BoardAnalyticsPanel";
 import { BoardMembersModal } from "@/components/boards/BoardMembersModal";
 import { CardDetailModal } from "@/components/boards/CardDetailModal";
-import { KanbanBoard } from "@/components/boards/KanbanBoard";
-import { Navbar } from "@/components/layout/Navbar";
+import { KanbanBoard, type BoardView } from "@/components/boards/KanbanBoard";
+import { AppShell } from "@/components/layout/AppShell";
+import { Avatar } from "@/components/shared/Avatar";
 import { BaseBadge } from "@/components/shared/BaseBadge";
 import { BaseButton } from "@/components/shared/BaseButton";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { useAuth } from "@/context/AuthContext";
+import { useWorkspace } from "@/context/WorkspaceContext";
 import type { ColumnWithCards } from "@/hooks/useDragAndDrop";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useErrorHandler } from "@/hooks/useErrorHandler";
 import { apiClient } from "@/lib/apiClient";
-import type { BoardDetail, BoardMember, Card } from "@/types";
+import { notify } from "@/lib/toast";
+import type { BoardDetail, BoardMember, Card, Column } from "@/types";
+import { Kanban, List, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
 
 function BoardPageContent() {
   const { id: boardId } = useParams<{ id: string }>();
   const router = useRouter();
   const { status, token } = useAuth();
   const handleError = useErrorHandler();
+  const { setActiveBoard, renameBoard: syncBoardName, removeBoard } = useWorkspace();
 
   const [board, setBoard] = useState<BoardDetail | null>(null);
   const [columns, setColumns] = useState<ColumnWithCards[]>([]);
@@ -28,8 +33,16 @@ function BoardPageContent() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
+  const [showRename, setShowRename] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [showAddColumn, setShowAddColumn] = useState(false);
+  const [columnName, setColumnName] = useState("");
+  const [addingColumn, setAddingColumn] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [view, setView] = useState<BoardView>("kanban");
+  const [addTo, setAddTo] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedQuery = useDebouncedValue(searchQuery.trim(), 300);
@@ -40,6 +53,17 @@ function BoardPageContent() {
   useEffect(() => {
     if (status === "unauthenticated") router.replace("/login");
   }, [status, router]);
+
+  // Publish the open board so the sidebar and breadcrumb can show it.
+  const toggleAnalytics = useCallback(() => setShowAnalytics((v) => !v), []);
+  const openMembers = useCallback(() => setShowMembers(true), []);
+  const boardName = board?.name;
+  const boardRole = board?.role;
+  useEffect(() => {
+    if (!boardName || !boardRole) return;
+    setActiveBoard({ id: boardId, name: boardName, role: boardRole, onToggleAnalytics: toggleAnalytics, onOpenMembers: openMembers });
+  }, [boardId, boardName, boardRole, setActiveBoard, toggleAnalytics, openMembers]);
+  useEffect(() => () => setActiveBoard(null), [setActiveBoard]);
 
   useEffect(() => {
     if (!token) return;
@@ -89,13 +113,25 @@ function BoardPageContent() {
   const closeCard = useCallback(() => setSelectedCardId(null), []);
 
   const onCardUpdated = useCallback((card: Card) => {
-    setColumns((prev) =>
-      prev.map((col) =>
+    setColumns((prev) => {
+      const current = prev.find((col) => col.cards.some((c) => c.id === card.id));
+      if (current && current.id !== card.column_id) {
+        // A review decision moved the card to another column.
+        return prev.map((col) => {
+          if (col.id === current.id) return { ...col, cards: col.cards.filter((c) => c.id !== card.id) };
+          if (col.id === card.column_id) {
+            const existing = current.cards.find((c) => c.id === card.id);
+            return { ...col, cards: [...col.cards, { ...existing, ...card }] };
+          }
+          return col;
+        });
+      }
+      return prev.map((col) =>
         col.cards.some((c) => c.id === card.id)
           ? { ...col, cards: col.cards.map((c) => (c.id === card.id ? { ...c, ...card } : c)) }
           : col,
-      ),
-    );
+      );
+    });
   }, []);
 
   const onCardDeleted = useCallback((cardId: string) => {
@@ -106,10 +142,62 @@ function BoardPageContent() {
     );
   }, []);
 
+  const closeAddColumn = () => {
+    setShowAddColumn(false);
+    setColumnName("");
+  };
+
+  const addColumn = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = columnName.trim();
+    if (!name) return;
+    setAddingColumn(true);
+    try {
+      const column = await apiClient<Column>(`/api/boards/${boardId}/columns`, token, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      setColumns((prev) => [...prev, { ...column, cards: [] }]);
+      closeAddColumn();
+      notify.success("Column added");
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setAddingColumn(false);
+    }
+  };
+
+  const openRename = () => {
+    setRenameValue(board?.name ?? "");
+    setShowRename(true);
+  };
+
+  const renameBoard = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = renameValue.trim();
+    if (!name) return;
+    setRenaming(true);
+    try {
+      const updated = await apiClient<{ name: string }>(`/api/boards/${boardId}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      });
+      setBoard((prev) => (prev ? { ...prev, name: updated.name } : prev));
+      syncBoardName(boardId, updated.name);
+      setShowRename(false);
+      notify.success("Board renamed");
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setRenaming(false);
+    }
+  };
+
   const deleteBoard = async () => {
     setDeleting(true);
     try {
       await apiClient<{ id: string }>(`/api/boards/${boardId}`, token, { method: "DELETE" });
+      removeBoard(boardId);
       router.replace("/");
     } catch (err) {
       handleError(err);
@@ -118,66 +206,126 @@ function BoardPageContent() {
   };
 
   if (status !== "authenticated") {
-    return <p className="p-8 text-center text-gray-500">Loading…</p>;
+    return <p className="p-8 text-center text-slate-500">Loading…</p>;
   }
 
   return (
-    <>
-      <Navbar />
-      <main className="mx-auto w-full max-w-6xl flex-1 p-4">
+    <AppShell>
+      <div className="mx-auto w-full max-w-screen-2xl">
         {board === null ? (
-          <p className="text-gray-500">Loading board…</p>
+          <p className="text-slate-500">Loading board…</p>
         ) : (
           <>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-semibold text-gray-900">{board.name}</h1>
-                <BaseBadge tone={isAdmin ? "success" : "neutral"}>{board.role}</BaseBadge>
-              </div>
-              {isAdmin && (
-                <div className="flex flex-wrap gap-2">
-                  <BaseButton variant="secondary" onClick={() => setShowAnalytics((v) => !v)}>
-                    {showAnalytics ? "Hide analytics" : "Analytics"}
-                  </BaseButton>
-                  <BaseButton variant="secondary" onClick={() => setShowMembers(true)}>
-                    Manage Members
-                  </BaseButton>
-                  <BaseButton variant="destructive" onClick={() => setConfirmDelete(true)}>
-                    Delete Board
-                  </BaseButton>
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="break-words text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{board.name}</h1>
+                  <BaseBadge tone={isAdmin ? "success" : "neutral"}>{board.role}</BaseBadge>
                 </div>
-              )}
+                <p className="mt-1 text-sm text-slate-500">Monitor all of your tasks here.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="mr-1 flex -space-x-2" aria-label="Board members">
+                  {members.slice(0, 5).map((m) => (
+                    <Avatar key={m.user_id} name={m.name} />
+                  ))}
+                  {members.length > 5 && (
+                    <BaseBadge className="ml-1 self-center">+{members.length - 5}</BaseBadge>
+                  )}
+                </div>
+                {isAdmin && (
+                  <>
+                    <BaseButton variant="secondary" onClick={() => setShowMembers(true)}>
+                      <UserPlus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      Invite
+                    </BaseButton>
+                    <BaseButton variant="secondary" onClick={openRename}>
+                      <Pencil className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      Rename
+                    </BaseButton>
+                    <BaseButton variant="destructive" onClick={() => setConfirmDelete(true)}>
+                      <Trash2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      Delete Board
+                    </BaseButton>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="mb-5 flex flex-col gap-2 border-b border-slate-200/70 md:flex-row md:items-center md:justify-between">
+              <div role="tablist" aria-label="Board view" className="flex">
+                {(["kanban", "list"] as const).map((v) => (
+                  <BaseButton
+                    key={v}
+                    role="tab"
+                    variant="ghost"
+                    aria-selected={view === v}
+                    onClick={() => setView(v)}
+                    className={`-mb-px rounded-none! border-b-2 hover:bg-transparent! ${
+                      view === v
+                        ? "border-slate-900 text-slate-900!"
+                        : "border-transparent text-slate-500 hover:text-slate-900!"
+                    }`}
+                  >
+                    {v === "kanban" ? <Kanban className="h-4 w-4 shrink-0" strokeWidth={1.75} /> : <List className="h-4 w-4 shrink-0" strokeWidth={1.75} />}
+                    {v === "kanban" ? "Kanban View" : "List View"}
+                  </BaseButton>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pb-3 md:pb-2">
+                <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={1.75} />
+                <input
+                  type="search"
+                  aria-label="Search cards"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by title or description"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                </div>
+                {isAdmin && (
+                  <>
+                    <BaseButton variant="secondary" onClick={() => setShowAddColumn(true)}>
+                      <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      Add Column
+                    </BaseButton>
+                    <BaseButton
+                      variant="primary"
+                      disabled={columns.length === 0}
+                      onClick={() => setAddTo(columns[0]?.id ?? null)}
+                    >
+                      <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      Create Task
+                    </BaseButton>
+                  </>
+                )}
+              </div>
             </div>
 
             {isAdmin && showAnalytics && <BoardAnalyticsPanel boardId={boardId} />}
-
-            <label className="mb-4 block text-sm font-medium text-gray-700">
-              Search cards
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by title or description"
-                className="mt-1 block w-full max-w-md rounded-md border border-gray-300 px-3 py-2"
-              />
-            </label>
-            {noMatches && <p className="mb-4 text-sm text-gray-500">No cards match your search.</p>}
+            {noMatches && <p className="mb-4 text-sm text-slate-500">No cards match your search.</p>}
 
             <KanbanBoard
               columns={columns}
               setColumns={setColumns}
+              isAdmin={isAdmin}
               matchIds={matchIds}
               onOpenCard={openCard}
+              view={view}
+              addTo={addTo}
+              setAddTo={setAddTo}
             />
           </>
         )}
-      </main>
+      </div>
 
       {selectedCardId && (
         <CardDetailModal
           key={selectedCardId}
           cardId={selectedCardId}
           members={members}
+          isAdmin={isAdmin}
           onClose={closeCard}
           onUpdated={onCardUpdated}
           onDeleted={onCardDeleted}
@@ -186,6 +334,36 @@ function BoardPageContent() {
 
       {isAdmin && (
         <>
+      <BaseModal
+        isOpen={showAddColumn}
+        title="Add column"
+        onClose={closeAddColumn}
+        footer={
+          <>
+            <BaseButton variant="secondary" onClick={closeAddColumn}>
+              Cancel
+            </BaseButton>
+            <BaseButton type="submit" form="add-column-form" loading={addingColumn} disabled={!columnName.trim()}>
+              Add
+            </BaseButton>
+          </>
+        }
+      >
+        <form id="add-column-form" onSubmit={addColumn}>
+          <label className="block text-sm font-medium text-slate-700">
+            Column name
+            <input
+              required
+              maxLength={120}
+              autoFocus
+              value={columnName}
+              onChange={(e) => setColumnName(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+            />
+          </label>
+        </form>
+      </BaseModal>
+
           <BoardMembersModal
             boardId={boardId}
             isOpen={showMembers}
@@ -193,6 +371,35 @@ function BoardPageContent() {
             onChange={setMembers}
             onClose={() => setShowMembers(false)}
           />
+          <BaseModal
+            isOpen={showRename}
+            title="Rename board"
+            onClose={() => setShowRename(false)}
+            footer={
+              <>
+                <BaseButton variant="secondary" onClick={() => setShowRename(false)}>
+                  Cancel
+                </BaseButton>
+                <BaseButton type="submit" form="rename-board-form" loading={renaming} disabled={!renameValue.trim()}>
+                  Save
+                </BaseButton>
+              </>
+            }
+          >
+            <form id="rename-board-form" onSubmit={renameBoard}>
+              <label className="block text-sm font-medium text-slate-700">
+                Board name
+                <input
+                  required
+                  maxLength={120}
+                  autoFocus
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+                />
+              </label>
+            </form>
+          </BaseModal>
           <BaseModal
             isOpen={confirmDelete}
             title="Delete board?"
@@ -208,19 +415,19 @@ function BoardPageContent() {
               </>
             }
           >
-            <p className="text-sm text-gray-700">
+            <p className="text-sm text-slate-700">
               “{board?.name}” and all of its columns and cards will be removed.
             </p>
           </BaseModal>
         </>
       )}
-    </>
+    </AppShell>
   );
 }
 
 export default function BoardPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading board...</div>}>
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading board...</div>}>
       <BoardPageContent />
     </Suspense>
   );

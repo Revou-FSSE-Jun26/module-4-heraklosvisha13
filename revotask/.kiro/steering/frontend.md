@@ -8,7 +8,7 @@ Scope: components, API access from the browser and server, hooks, and E2E tests.
 
 **Rule**
 Shared components live in `components/shared/`.
-- Every interactive button uses `<BaseButton>` with `variant` of `primary`, `secondary`, or `destructive`.
+- Every interactive button uses `<BaseButton>` with `variant` of `primary`, `secondary`, `ghost`, or `destructive`.
 - Every status tag uses `<BaseBadge>`.
 - Every form modal uses `<BaseModal>`.
 

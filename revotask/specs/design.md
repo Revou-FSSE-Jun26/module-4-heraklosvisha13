@@ -345,7 +345,8 @@ class Config:
         url = require_env("DATABASE_URL")
         self.SQLALCHEMY_DATABASE_URI = url.replace("postgres://", "postgresql://", 1)
         self.JWT_SECRET_KEY = require_env("JWT_SECRET_KEY")
-        self.FRONTEND_URL = require_env("FRONTEND_URL").rstrip("/")
+        raw = os.environ.get("CORS_ORIGINS", "http://localhost:3000")
+        self.CORS_ORIGINS = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
         self.JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=int(os.environ.get("JWT_EXPIRES_MINUTES", "60")))
 ```
 
@@ -356,7 +357,7 @@ def create_app(config=None):
     app.config.from_object(config or Config())
     app.url_map.strict_slashes = False
     db.init_app(app); migrate.init_app(app, db); jwt.init_app(app)
-    CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_URL"]}})
+    CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}}, supports_credentials=True)
     register_error_handlers(app)
     for bp in (auth_bp, users_bp, boards_bp, columns_bp, cards_bp,
                comments_bp, notifications_bp, analytics_bp):
@@ -368,7 +369,7 @@ def create_app(config=None):
     return app
 ```
 
-Environment variables: `DATABASE_URL`, `JWT_SECRET_KEY`, `FRONTEND_URL` (required), `JWT_EXPIRES_MINUTES` (optional, default 60). `.env.example` lists them with placeholder values. Blueprints have no `url_prefix`. Each route declares its full `/api/...` path, as in the steering example.
+Environment variables: `DATABASE_URL`, `JWT_SECRET_KEY` (required), `CORS_ORIGINS` (comma-separated, default `http://localhost:3000`), `JWT_ACCESS_TOKEN_EXPIRES` (optional seconds, default 3600). `.env.example` lists them with placeholder values. Blueprints have no `url_prefix`. Each route declares its full `/api/...` path, as in the steering example.
 
 ### 3.2 Errors and the envelope (`app/errors.py`)
 
@@ -573,9 +574,9 @@ The week boundary is inclusive (`>= start`), so a card completed one second earl
 
 ### 3.7 Deployment (REQ-NFR-16)
 
-- `wsgi.py` exposes `app = create_app()`. Start command: `gunicorn wsgi:app --bind 0.0.0.0:$PORT`.
+- `run.py` exposes `app = create_app()`. `backend/Procfile`: `web: FLASK_APP=run.py flask db upgrade && gunicorn run:app --bind 0.0.0.0:${PORT:-8000}`, so migrations run on each release.
 - `railway.json` sets the start command and a pre-deploy command `flask db upgrade`, so migrations run on each release. The exact `railway.json` keys must be checked against the current Railway documentation when the file is written.
-- Vercel builds `frontend/` with `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` set to the Railway URL. Railway's `FRONTEND_URL` is the Vercel origin.
+- Vercel builds `frontend/` with `API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` set to the Railway URL. Railway's `CORS_ORIGINS` lists the Vercel origin.
 
 ---
 

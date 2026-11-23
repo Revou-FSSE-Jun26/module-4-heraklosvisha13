@@ -16,12 +16,22 @@ def _require_env(name: str) -> str:
     return value
 
 
+def normalize_database_url(url: str) -> str:
+    """Railway and Render hand out `postgres://`, which SQLAlchemy 2 rejects."""
+    return "postgresql://" + url[len("postgres://"):] if url.startswith("postgres://") else url
+
+
+def parse_origins(raw: str) -> list[str]:
+    """Split a comma-separated origin list, trimming spaces and trailing slashes."""
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
+
 def _load_config(app: Flask) -> None:
-    app.config["SQLALCHEMY_DATABASE_URI"] = _require_env("DATABASE_URL").replace(
-        "postgres://", "postgresql://", 1
-    )
+    app.config["SQLALCHEMY_DATABASE_URI"] = normalize_database_url(_require_env("DATABASE_URL"))
     app.config["JWT_SECRET_KEY"] = _require_env("JWT_SECRET_KEY")
-    app.config["FRONTEND_URL"] = _require_env("FRONTEND_URL").rstrip("/")
+    # CORS_ORIGINS wins; FRONTEND_URL is the older single-origin variable.
+    raw_origins = os.environ.get("CORS_ORIGINS") or os.environ.get("FRONTEND_URL") or "http://localhost:3000"
+    app.config["CORS_ORIGINS"] = parse_origins(raw_origins)
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(
         seconds=int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRES", "3600"))
     )
@@ -41,7 +51,9 @@ def create_app(config: dict | None = None) -> Flask:
     jwt.init_app(app)
     ma.init_app(app)
     cors.init_app(
-        app, resources={r"/api/*": {"origins": app.config["FRONTEND_URL"]}}
+        app,
+        resources={r"/api/*": {"origins": app.config.get("CORS_ORIGINS") or ["http://localhost:3000"]}},
+        supports_credentials=True,
     )
 
     from app import models  # noqa: F401  (register models for Alembic autodetect)

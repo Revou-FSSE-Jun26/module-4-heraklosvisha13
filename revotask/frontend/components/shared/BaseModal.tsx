@@ -2,6 +2,7 @@
 
 import { useEffect, useId, type ReactNode } from "react";
 import { BaseButton } from "./BaseButton";
+import { X } from "lucide-react";
 
 export interface BaseModalProps {
   isOpen: boolean;
@@ -27,26 +28,26 @@ export function BaseModal({ isOpen, title, onClose, children, footer }: BaseModa
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-lg font-semibold text-gray-900">
+          <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">
             {title}
           </h2>
-          <BaseButton variant="secondary" aria-label="Close" onClick={onClose}>
-            ×
+          <BaseButton variant="ghost" aria-label="Close" onClick={onClose}>
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </BaseButton>
         </div>
         <div>{children}</div>
-        {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
+        {footer && <div className="mt-6 flex flex-col-reverse justify-end gap-2 sm:flex-row">{footer}</div>}
       </div>
     </div>
   );

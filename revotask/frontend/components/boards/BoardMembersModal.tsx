@@ -6,6 +6,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { useAuth } from "@/context/AuthContext";
 import { useErrorHandler } from "@/hooks/useErrorHandler";
 import { apiClient } from "@/lib/apiClient";
+import { notify } from "@/lib/toast";
 import type { BoardMember, Role } from "@/types";
 
 interface BoardMembersModalProps {
@@ -35,6 +36,7 @@ export function BoardMembersModal({ boardId, isOpen, members, onChange, onClose 
       onChange([...members, member]);
       setEmail("");
       setRole("member");
+      notify.success("Member added");
     } catch (err) {
       handleError(err);
     } finally {
@@ -71,8 +73,8 @@ export function BoardMembersModal({ boardId, isOpen, members, onChange, onClose 
         {members.map((m) => (
           <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <div className="min-w-0">
-              <p className="truncate font-medium text-gray-900">{m.name}</p>
-              <p className="truncate text-gray-500">{m.email}</p>
+              <p className="truncate font-medium text-slate-900">{m.name}</p>
+              <p className="truncate text-slate-500">{m.email}</p>
             </div>
             <div className="flex items-center gap-2">
               <BaseBadge tone={m.role === "admin" ? "success" : "neutral"}>{m.role}</BaseBadge>
@@ -93,23 +95,23 @@ export function BoardMembersModal({ boardId, isOpen, members, onChange, onClose 
           </li>
         ))}
       </ul>
-      <form onSubmit={add} className="space-y-3 border-t border-gray-200 pt-4">
-        <label className="block text-sm font-medium text-gray-700">
+      <form onSubmit={add} className="space-y-3 border-t border-slate-200 pt-4">
+        <label className="block text-sm font-medium text-slate-700">
           Email
           <input
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+            className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
           />
         </label>
-        <label className="block text-sm font-medium text-gray-700">
+        <label className="block text-sm font-medium text-slate-700">
           Role
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+            className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
           >
             <option value="member">member</option>
             <option value="admin">admin</option>

@@ -24,9 +24,8 @@ def create_comment(user_id: str, card_id: str, payload: dict) -> Comment:
     comment = Comment(card_id=card.id, author_id=user_id, body=payload["body"])
     db.session.add(comment)
     db.session.flush()
-    if card.assignee_id:
-        actor = User.active().filter_by(id=user_id).first()
-        notification_service.notify_comment_added(actor, card, card.column.board_id)
+    actor = User.active().filter_by(id=user_id).first()
+    notification_service.notify_comment_added(actor, card, card.column.board_id)
     db.session.commit()
     return comment
 

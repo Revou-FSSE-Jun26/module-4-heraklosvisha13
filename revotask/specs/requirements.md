@@ -651,7 +651,7 @@ Acceptance criteria:
 The system shall never expose or hard-code secrets.
 
 Acceptance criteria:
-- AC1: `DATABASE_URL`, `JWT_SECRET_KEY`, and `FRONTEND_URL` are read from environment variables. A repository search finds no hard-coded values.
+- AC1: `DATABASE_URL`, `JWT_SECRET_KEY`, and `CORS_ORIGINS` are read from environment variables. A repository search finds no hard-coded values.
 - AC2: A `.env.example` lists every required variable with no real values. `.env` files are in `.gitignore`.
 - AC3: The app fails at startup with a clear message when a required variable is missing.
 - AC4: Frontend variables: `API_BASE_URL` (server) and `NEXT_PUBLIC_API_BASE_URL` (browser). The server-only URL does not appear in the browser bundle.
@@ -773,7 +773,7 @@ Acceptance criteria:
 The API shall accept browser requests only from the configured frontend origin.
 
 Acceptance criteria:
-- AC1: A request with `Origin` equal to `FRONTEND_URL` receives a matching `Access-Control-Allow-Origin` header.
+- AC1: A request with an `Origin` listed in `CORS_ORIGINS` receives a matching `Access-Control-Allow-Origin` header.
 - AC2: A request from any other origin receives no `Access-Control-Allow-Origin` header.
 - AC3: CORS applies to `/api/*`.
 

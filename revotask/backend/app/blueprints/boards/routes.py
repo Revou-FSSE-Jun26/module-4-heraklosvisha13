@@ -3,6 +3,9 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from app.blueprints.boards import service
 from app.blueprints.boards.schema import (
+    AddMemberSchema,
+    BoardMemberSchema,
+    UpdateMemberSchema,
     BoardCreateSchema,
     BoardDetailSchema,
     BoardSummarySchema,
@@ -48,3 +51,33 @@ def update_board(board_id):
 def delete_board(board_id):
     deleted_id = service.delete_board(get_jwt_identity(), board_id)
     return success_response({"id": deleted_id})
+
+
+@boards_bp.get("/api/boards/<board_id>/members")
+@jwt_required()
+def list_members(board_id):
+    members = service.list_members(get_jwt_identity(), board_id)
+    return success_response(BoardMemberSchema(many=True).dump(service.member_rows(members)))
+
+
+@boards_bp.post("/api/boards/<board_id>/members")
+@jwt_required()
+def add_member(board_id):
+    payload = AddMemberSchema().load(request.get_json(silent=True) or {})
+    member = service.add_member(get_jwt_identity(), board_id, payload)
+    return success_response(BoardMemberSchema().dump(service.member_row(member)), 201)
+
+
+@boards_bp.patch("/api/boards/<board_id>/members/<user_id>")
+@jwt_required()
+def update_member(board_id, user_id):
+    payload = UpdateMemberSchema().load(request.get_json(silent=True) or {})
+    member = service.update_member(get_jwt_identity(), board_id, user_id, payload)
+    return success_response(BoardMemberSchema().dump(service.member_row(member)))
+
+
+@boards_bp.delete("/api/boards/<board_id>/members/<user_id>")
+@jwt_required()
+def remove_member(board_id, user_id):
+    removed_id = service.remove_member(get_jwt_identity(), board_id, user_id)
+    return success_response({"id": removed_id})

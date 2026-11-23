@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import toast from "react-hot-toast";
+import { notify } from "@/lib/toast";
 import { BaseButton } from "@/components/shared/BaseButton";
 import { useAuth } from "@/context/AuthContext";
 import { useErrorHandler } from "@/hooks/useErrorHandler";
@@ -31,7 +31,7 @@ export default function RegisterPage() {
         method: "POST",
         body: JSON.stringify({ name, email, password }),
       });
-      toast.success("Account created. Please log in.");
+      notify.success("Account created. Please log in.");
       router.push("/login");
     } catch (err) {
       handleError(err);
@@ -40,13 +40,13 @@ export default function RegisterPage() {
     }
   };
 
-  const inputClass = "mt-1 block w-full rounded-md border border-gray-300 px-3 py-2";
+  const inputClass = "mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
   return (
-    <main className="flex flex-1 items-center justify-center bg-gray-50 p-4">
-      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6 shadow">
-        <h1 className="text-2xl font-semibold text-gray-900">Create account</h1>
-        <label className="block text-sm font-medium text-gray-700">
+    <main className="flex min-h-dvh flex-1 items-center justify-center bg-[#FAFAFA] px-4 py-10 text-slate-900 antialiased">
+      <form onSubmit={onSubmit} className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs sm:p-8">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Create account</h1>
+        <label className="block text-sm font-medium text-slate-700">
           Name
           <input
             required
@@ -58,7 +58,7 @@ export default function RegisterPage() {
             className={inputClass}
           />
         </label>
-        <label className="block text-sm font-medium text-gray-700">
+        <label className="block text-sm font-medium text-slate-700">
           Email
           <input
             type="email"
@@ -69,7 +69,7 @@ export default function RegisterPage() {
             className={inputClass}
           />
         </label>
-        <label className="block text-sm font-medium text-gray-700">
+        <label className="block text-sm font-medium text-slate-700">
           Password (8 to 128 characters)
           <input
             type="password"
@@ -85,9 +85,9 @@ export default function RegisterPage() {
         <BaseButton type="submit" loading={submitting} className="w-full">
           Register
         </BaseButton>
-        <p className="text-center text-sm text-gray-600">
+        <p className="text-center text-sm text-slate-600">
           Already registered?{" "}
-          <Link href="/login" className="font-medium text-blue-600">
+          <Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-500">
             Log in
           </Link>
         </p>

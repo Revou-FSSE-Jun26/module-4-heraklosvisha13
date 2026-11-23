@@ -3,6 +3,7 @@ import math
 from sqlalchemy import func, update
 
 from app.extensions import db
+from app.models.board_member import BoardMember
 from app.models.card import Card
 from app.models.mixins import utcnow
 from app.models.notification import Notification
@@ -54,14 +55,24 @@ def notify_card_assigned(actor: User | None, card: Card, board_id: str) -> None:
 
 
 def notify_comment_added(actor: User | None, card: Card, board_id: str) -> None:
-    notify(
-        card.assignee_id,
-        actor.id if actor else None,
-        board_id,
-        card.id,
-        "comment_added",
-        f'{_actor_name(actor)} commented on "{card.title}"',
+    """Notify the card assignee and every board admin, once each, never the commenter."""
+    recipients: dict[str, None] = {}  # insertion-ordered set
+    if card.assignee_id:
+        recipients[card.assignee_id] = None
+    admin_ids = (
+        db.session.query(BoardMember.user_id)
+        .filter(
+            BoardMember.board_id == board_id,
+            BoardMember.role == "admin",
+            BoardMember.deleted_at.is_(None),
+        )
+        .all()
     )
+    for (admin_id,) in admin_ids:
+        recipients[admin_id] = None
+    message = f'{_actor_name(actor)} commented on "{card.title}"'
+    for recipient_id in recipients:
+        notify(recipient_id, actor.id if actor else None, board_id, card.id, "comment_added", message)
 
 
 def list_notifications(user_id: str, page: int, per_page: int) -> dict:

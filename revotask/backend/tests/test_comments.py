@@ -219,10 +219,49 @@ class TestCommentNotifications:
         assert notes[0].actor_id == alice.id
         assert notes[0].card_id == card.id
 
-    def test_commenting_on_own_assigned_card_does_not_notify(self, client, db, card, bob, bob_h):
+    def test_commenting_on_own_assigned_card_does_not_notify_self(self, client, db, card, alice, bob, bob_h):
         card.assignee_id = bob.id
         db.session.commit()
         client.post(f"/api/cards/{card.id}/comments", json={"body": "note to self"}, headers=bob_h)
+        assert Notification.query.filter_by(recipient_id=bob.id).count() == 0
+        # the board admin is still told
+        assert Notification.query.filter_by(recipient_id=alice.id, type="comment_added").count() == 1
+
+    def test_member_comment_notifies_board_admin(self, client, card, alice, bob, alice_h, bob_h):
+        client.post(f"/api/cards/{card.id}/comments", json={"body": "done"}, headers=bob_h)
+        res = client.get("/api/notifications", headers=alice_h)
+        assert res.status_code == 200
+        data = res.get_json()["data"]
+        assert data["unread_count"] == 1
+        item = data["items"][0]
+        assert item["type"] == "comment_added"
+        assert item["message"] == f'Bob commented on "{card.title}"'
+        assert item["card_id"] == card.id
+        # the author gets nothing
+        assert client.get("/api/notifications", headers=bob_h).get_json()["data"]["items"] == []
+
+    def test_admin_assignee_is_notified_once(self, client, db, card, alice, bob, alice_h, bob_h):
+        card.assignee_id = alice.id
+        db.session.commit()
+        client.post(f"/api/cards/{card.id}/comments", json={"body": "x"}, headers=bob_h)
+        assert Notification.query.filter_by(recipient_id=alice.id).count() == 1
+
+    def test_all_admins_and_assignee_are_notified(self, client, db, board, card, alice, bob, carol, bob_h):
+        from conftest import add_member
+
+        add_member(board, carol, "admin")
+        card.assignee_id = bob.id
+        db.session.commit()
+        from conftest import auth_headers, make_user
+
+        dave = make_user("Dave")
+        add_member(board, dave)
+        client.post(f"/api/cards/{card.id}/comments", json={"body": "hey"}, headers=auth_headers(dave))
+        recipients = {n.recipient_id for n in Notification.query.all()}
+        assert recipients == {alice.id, carol.id, bob.id}
+
+    def test_non_member_comment_creates_no_notification(self, client, card, carol_h):
+        assert client.post(f"/api/cards/{card.id}/comments", json={"body": "x"}, headers=carol_h).status_code == 403
         assert Notification.query.count() == 0
 
     def test_unassigned_card_creates_no_notification(self, client, card, alice_h):
