@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
-export const API_URL = process.env.E2E_API_URL ?? "http://localhost:5001/api";
+const API_ROOT = (process.env.API_BASE_URL || "http://localhost:5001").replace(/\/+$/, "");
+export const API_URL = `${API_ROOT}/api`;
 export const PASSWORD = "Passw0rd!123";
 
 export type TestUser = { name: string; email: string; password: string };
